@@ -154,11 +154,9 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   }, [dataState.length])
 
   // Delete rows handler
-  const deleteRows = useCallback(async (rowIndices: number[]) => {
-    console.log('Deleting rows by indices:', rowIndices);
-    // Get rows corresponding to the provided indices
-    const rowsToDelete = rowIndices.map(i => dataState[i]).filter(Boolean);
-    const ids = rowsToDelete.map(r => r.id);
+  const deleteRows = useCallback(async (rows: JobApplicationModel[], rowIndices: number[]) => {
+    console.log('Deleting rows via onRowsDelete, rowIndices:', rowIndices);
+    const ids = rowIndices.map(i => dataState[i]?.id).filter(Boolean);
     try {
       await mutateDeleteRows({ ids, isTest });
       setDataState(prev => prev.filter(row => !ids.includes(row.id)));
