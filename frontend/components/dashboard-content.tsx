@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { toast } from "react-toastify"
 import { ColumnDef } from "@tanstack/react-table"
 
-import { useCreateEmptyRecord, useDashboardData, useUpdateRow } from "@/hooks/Dashboard"
+import { useCreateEmptyRecord, useDashboardData, useUpdateRow, useDeleteRows } from "@/hooks/Dashboard"
 import { useDataGrid } from "@/hooks/use-data-grid"
 import { CreateJobApplicationModel, JobApplicationModel } from "@/types/dashboard"
 
@@ -22,8 +22,11 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   const { data: dataDashboardData, isLoading: isLoadingDashboardData, isError: isErrorDashboardData } = useDashboardData(isTest, page * pageSize, pageSize)
   const { data: dataUpdateRow, mutateAsync: mutateUpdateRow, isPending: isPendingUpdateRow, isError: isErrorUpdateRow } = useUpdateRow()
   const { data: dataEmptyRecord, mutateAsync: mutateEmptyRecord, isPending: isPendingEmptyRecord, isError: isErrorEmptyRecord } = useCreateEmptyRecord()
+  const { mutateAsync: mutateDeleteRows, isPending: isPendingDelete, isError: isErrorDelete } = useDeleteRows()
+
   const [dataState, setDataState] = useState<JobApplicationModel[]>([])
   const gridRef = useRef<HTMLDivElement>(null)
+  const [deleteSuccessCount, setDeleteSuccessCount] = useState(0)
 
   // Column order for paste mapping (excluding select checkbox)
   const statusOptions = React.useMemo(() => {
@@ -127,7 +130,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   ], [])
 
   // Single row add handler
-  const onRowAdd = useCallback(async () => {
+  const addRow = useCallback(async () => {
     const newRow: CreateJobApplicationModel = {
       company: null,
       jobTitle: null,
@@ -151,13 +154,21 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   }, [dataState.length])
 
   // Delete rows handler
-  const onRowsDelete = useCallback((rows: JobApplicationModel[]) => {
-    console.log('Deleting rows:', rows);
-    setDataState((prev) => prev.filter((row) => !rows.includes(row)))
-  }, [])
+  const deleteRows = useCallback(async (rows: JobApplicationModel[], rowIndices: number[]) => {
+    console.log('Deleting rows via onRowsDelete, rowIndices:', rowIndices);
+    const ids = rowIndices.map(i => dataState[i]?.id).filter(Boolean);
+    try {
+      await mutateDeleteRows({ ids, isTest });
+      setDataState(prev => prev.filter(row => !ids.includes(row.id)));
+      setDeleteSuccessCount(c => c + 1);
+    } catch (e) {
+      console.error('Delete rows error:', e);
+    }
+  }, [mutateDeleteRows, isTest, dataState]);
+
 
     // When triggered, dataState will be sent to the backend for saving.
-  const setDataStateAndBackend = useCallback(async (data: JobApplicationModel[]) => {
+  const syncDataWithBackend = useCallback(async (data: JobApplicationModel[]) => {
     // Convert empty strings to null for any column before processing
     const sanitizedData = data.map((row) => {
       const newRow = { ...row } as any;
@@ -177,7 +188,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
       });
       return newRow as JobApplicationModel;
     });
-    console.log('setDataStateAndBackend called with data length', sanitizedData.length);
+    console.log('syncDataWithBackend called with data length', sanitizedData.length);
     // Find all rows that have changed
     const changedRows: JobApplicationModel[] = [];
     for (let i = 0; i < sanitizedData.length; i++) {
@@ -202,7 +213,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
       toast.info("Updating row...")
     } else if (isErrorUpdateRow) {
       toast.error("Failed to update row")
-    } else {
+    } else if (dataUpdateRow) {
       toast.success("Successfully updated row!")
     }
   }, [isErrorUpdateRow, isPendingUpdateRow, dataUpdateRow])
@@ -212,12 +223,21 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
       toast.info("Creating a new row...")
     } else if (isErrorEmptyRecord) {
       toast.error("Failed to create a new row")
-    } else {
+    } else if (dataEmptyRecord) {
       toast.success("Successfully created a new row!")
     }
   }, [isErrorEmptyRecord, isPendingEmptyRecord, dataEmptyRecord])
 
-  // Load data when available
+  useEffect(() => {
+    if (isPendingDelete) {
+      toast.info("Deleting rows...")
+    } else if (isErrorDelete) {
+      toast.error("Failed to delete rows")
+    } else if (deleteSuccessCount > 0) {
+      toast.success("Rows deleted successfully!")
+    }
+  }, [isErrorDelete, isPendingDelete, deleteSuccessCount])
+
   useEffect(() => {
     if (dataDashboardData) {
       setDataState(dataDashboardData)
@@ -231,20 +251,20 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   const { table, ...dataGridProps } = useDataGrid({
     columns,
     data: dataState,
-    onDataChange: setDataStateAndBackend,
+    onDataChange: syncDataWithBackend,
     enableSearch: true,
     autoFocus: true,
-    onRowAdd,
-    onRowsDelete,
+    addRow,
+    onRowsDelete: deleteRows,
     getRowId: (row) => row.id,
     // onPaste: (updates) => {
-    //   // The DataGrid will handle updating the state and calling onDataChange (setDataStateAndBackend)
+    //   // The DataGrid will handle updating the state and calling onDataChange (syncDataWithBackend)
     //   // So we don't need to do anything here except let it propagate
-    //   // setDataStateAndBackend will be called automatically through onDataUpdate
+    //   // syncDataWithBackend will be called automatically through onDataUpdate
     // },
   })
 
-  const handleCopy = useCallback((e: ClipboardEvent<HTMLDivElement>) => {
+  const handleCopyCapture = useCallback((e: ClipboardEvent<HTMLDivElement>) => {
     const activeElement = document.activeElement;
     // Don't override if user is highlighting text inside an input
     if (activeElement?.tagName === 'INPUT' || activeElement?.tagName === 'TEXTAREA') return;
@@ -284,7 +304,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
     return <h1>Error, Unable to load data.</h1>
   }
   
-  const handlePaste = (e: ClipboardEvent<HTMLDivElement>) => {
+  const handlePasteCapture = (e: ClipboardEvent<HTMLDivElement>) => {
     // Only handle if grid or its children have focus
     const gridElement = gridRef.current;
     if (!gridElement || !gridElement.contains(document.activeElement)) {
@@ -307,7 +327,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
 
   return (
     <TooltipProvider>
-      <div ref={gridRef} onCopyCapture={handleCopy} onPaste={handlePaste}>
+      <div ref={gridRef} onCopyCapture={handleCopyCapture} onPaste={handlePasteCapture}>
         <DataGridKeyboardShortcuts enableSearch={!!dataGridProps.searchState} enablePaste={true} />
         <DataGrid {...dataGridProps} table={table} stretchColumns={true} />
         <div className="flex items-center justify-center space-x-4 mt-4">

@@ -59,6 +59,32 @@ export const useCreateEmptyRecord = () => {
   })
 }
 
+export const useDeleteRows = () => {
+  return useMutation({
+    mutationFn: async ({ ids, isTest = false }: { ids: string[]; isTest: boolean }) => {
+      if (isTest) {
+        // Remove matching rows from mock data
+        ids.forEach((id) => {
+          const index = mockJobDashboardData.findIndex((item) => item.id === id);
+          if (index !== -1) {
+            mockJobDashboardData.splice(index, 1);
+          }
+        });
+        // Simulate async delay
+        return await new Promise<string[]>((resolve) => {
+          setTimeout(() => resolve(ids), 500);
+        });
+      } else {
+        // Send DELETE request for each ID
+        const deletePromises = ids.map((id) => axios.delete(`${API_BASE_URL}/${id}`));
+        const results = await Promise.all(deletePromises);
+        // Return array of deleted IDs or response data as needed
+        return results.map((res) => res.data);
+      }
+    },
+  });
+};
+
 // 2. New POST hook
 export const useUpdateRow = () => {
   return useMutation({

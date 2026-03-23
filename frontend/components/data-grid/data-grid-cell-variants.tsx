@@ -327,9 +327,9 @@ export function LongTextCell<TData>({
     (event: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newValue = event.target.value;
       setValue(newValue);
-      debouncedSave(newValue);
+      // Do not persist on each keystroke; changes will be saved on blur or explicit save.
     },
-    [debouncedSave],
+    [],
   );
 
   const onKeyDown = React.useCallback(
