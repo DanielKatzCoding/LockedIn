@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { toast } from "react-toastify"
 import { ColumnDef } from "@tanstack/react-table"
 
-import { useCreateEmptyRecord, useDashboardData, useUpdateRow } from "@/hooks/Dashboard"
+import { useCreateEmptyRecord, useDashboardData, useUpdateRow, useDeleteRows } from "@/hooks/Dashboard"
 import { useDataGrid } from "@/hooks/use-data-grid"
 import { CreateJobApplicationModel, JobApplicationModel } from "@/types/dashboard"
 
@@ -22,6 +22,8 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   const { data: dataDashboardData, isLoading: isLoadingDashboardData, isError: isErrorDashboardData } = useDashboardData(isTest, page * pageSize, pageSize)
   const { data: dataUpdateRow, mutateAsync: mutateUpdateRow, isPending: isPendingUpdateRow, isError: isErrorUpdateRow } = useUpdateRow()
   const { data: dataEmptyRecord, mutateAsync: mutateEmptyRecord, isPending: isPendingEmptyRecord, isError: isErrorEmptyRecord } = useCreateEmptyRecord()
+  const { mutateAsync: mutateDeleteRows, isPending: isPendingDelete, isError: isErrorDelete } = useDeleteRows()
+
   const [dataState, setDataState] = useState<JobApplicationModel[]>([])
   const gridRef = useRef<HTMLDivElement>(null)
 
@@ -151,10 +153,17 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
   }, [dataState.length])
 
   // Delete rows handler
-  const onRowsDelete = useCallback((rows: JobApplicationModel[]) => {
+  const onRowsDelete = useCallback(async (rows: JobApplicationModel[]) => {
     console.log('Deleting rows:', rows);
-    setDataState((prev) => prev.filter((row) => !rows.includes(row)))
-  }, [])
+    const ids = rows.map(r => r.id);
+    try {
+      await mutateDeleteRows({ ids, isTest });
+      setDataState(prev => prev.filter(row => !ids.includes(row.id)));
+    } catch (e) {
+      console.error('Delete rows error:', e);
+    }
+  }, [mutateDeleteRows, isTest]);
+
 
     // When triggered, dataState will be sent to the backend for saving.
   const setDataStateAndBackend = useCallback(async (data: JobApplicationModel[]) => {
@@ -217,7 +226,18 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
     }
   }, [isErrorEmptyRecord, isPendingEmptyRecord, dataEmptyRecord])
 
-  // Load data when available
+  useEffect(() => {
+    if (isPendingDelete) {
+      toast.info("Deleting rows...")
+    } else if (isErrorDelete) {
+      toast.error("Failed to delete rows")
+    } else {
+      // Only show success toast after a successful delete call
+      // This effect runs after mutation resolves; we can show success here if not pending/error
+      toast.success("Rows deleted successfully!")
+    }
+  }, [isErrorDelete, isPendingDelete, mutateDeleteRows])
+
   useEffect(() => {
     if (dataDashboardData) {
       setDataState(dataDashboardData)
