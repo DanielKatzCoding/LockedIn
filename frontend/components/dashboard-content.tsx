@@ -26,7 +26,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
 
   const [dataState, setDataState] = useState<JobApplicationModel[]>([])
   const gridRef = useRef<HTMLDivElement>(null)
-+  const [deleteSuccessCount, setDeleteSuccessCount] = useState(0)
+  const [deleteSuccessCount, setDeleteSuccessCount] = useState(0)
 
   // Column order for paste mapping (excluding select checkbox)
   const statusOptions = React.useMemo(() => {
