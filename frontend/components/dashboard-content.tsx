@@ -257,7 +257,7 @@ export function DashboardContent({ isTest = false }: { isTest?: boolean }) {
     enableSearch: true,
     autoFocus: true,
     addRow,
-    deleteRows,
+    onRowsDelete: deleteRows,
     getRowId: (row) => row.id,
     // onPaste: (updates) => {
     //   // The DataGrid will handle updating the state and calling onDataChange (syncDataWithBackend)
